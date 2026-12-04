@@ -46,7 +46,9 @@ export default function Train() {
       correction: selectedCondition,
       correctionNote: note.trim() || null,
       trustedContributor: trustedContributor.trim() || null,
-      source: "facebook_import",
+      // Hand-uploaded on this page — NOT a Facebook import. The eval importer
+      // treats "facebook_import" as other families' photos and skips them.
+      source: "manual_upload",
     });
     setCount(getFeedbackCount());
     setSaved(true);

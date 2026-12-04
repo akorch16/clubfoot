@@ -154,3 +154,10 @@ test("isCommittableInRepo: outside repo is fine, inside needs gitignore", () => 
   assert.equal(isCommittableInRepo("/repo/eval-data/s", "/repo", () => true), false);
   assert.equal(isCommittableInRepo("/repo/stuff", "/repo", () => false), true);
 });
+
+test("manual_upload records (hand-uploaded on /train) are imported", () => {
+  const img = "data:image/webp;base64," + Buffer.from("x").toString("base64");
+  const { images } = convertTrainExport([{ id: "m", imageHash: "m", correction: "cast_normal", imageData: img, source: "manual_upload" }], { source: "own", consent: "ours", labeler: "alex" });
+  assert.equal(images.length, 1);
+  assert.equal(images[0].file, "g0001.webp");
+});
