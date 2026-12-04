@@ -150,3 +150,10 @@ export function buildPayload(mediaType, data, symptoms, model) {
     ],
   };
 }
+
+// The model's answer as text. Newer models can return non-text blocks (e.g.
+// "thinking") before the text, so never assume content[0] is the answer.
+export function responseText(json, fallback = "") {
+  const text = (json?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
+  return text || fallback;
+}

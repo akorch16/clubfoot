@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { buildPayload, parseResponse, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
+import { buildPayload, parseResponse, responseText, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
 import { computeMetrics, PRICING, trueUrgency } from "../../src/services/evalMetrics.js";
 import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct, isCommittableInRepo } from "./lib.mjs";
 
@@ -104,7 +104,15 @@ async function callOnce(model, { p, mediaType }) {
     });
     if (res.ok) {
       const json = await res.json();
-      return { predicted: parseResponse(json.content?.[0]?.text ?? ""), usage: json.usage ?? null, latencyMs: Date.now() - start, error: null };
+      const text = responseText(json);
+      const predicted = parseResponse(text);
+      // If the answer couldn't be parsed, keep enough to debug it — a harness
+      // failure must not silently look like the model saying "unclear".
+      const parseFailed = !text.match(/\{[\s\S]*\}/) || !predicted.primaryCondition || predicted.reasoning?.startsWith("Could not parse");
+      return {
+        predicted, usage: json.usage ?? null, latencyMs: Date.now() - start, error: null,
+        ...(parseFailed && { parseFailed: true, stopReason: json.stop_reason ?? null, blockTypes: (json.content ?? []).map((b) => b.type), rawText: text.slice(0, 500) }),
+      };
     }
     const retryable = res.status === 429 || res.status === 529 || res.status >= 500;
     if (!retryable || attempt >= 3) {
@@ -142,6 +150,8 @@ for (const model of models) {
     rows.map((r) => ({ correction: r.label, predicted: r.predicted, usage: r.usage, latencyMs: r.latencyMs, error: r.error, note: r.id })),
     PRICING[model]
   );
+  const parseFails = rows.filter((r) => r.parseFailed).length;
+  if (parseFails) console.log(`  ⚠ ${parseFails}/${rows.length} answers couldn't be parsed (scored as image_unclear) — likely a harness/model-format issue, not a judgment. See parseFailed rows in the .json.`);
   const verdict = checkThreshold(metrics, manifest.threshold);
   perModel[model] = { metrics, verdict, items: rows };
   console.log(`  missed urgent ${metrics.urgentMissedCount}/${metrics.trueUrgentCount} (${pct(metrics.urgentFNR)}, 95% CI ${pct(metrics.urgentFNRCI?.low)}–${pct(metrics.urgentFNRCI?.high)}) → ${verdict.pass ? "PASS" : "FAIL"}`);
