@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateManifest, resolveModels, checkThreshold, formatSummary } from "./lib.mjs";
+import { validateManifest, resolveModels, checkThreshold, formatSummary, maxTokensFor } from "./lib.mjs";
 import { computeMetrics, wilsonInterval } from "../../src/services/evalMetrics.js";
 import { buildPayload, parseResponse, responseText, FALLBACK, MODEL } from "../../src/services/scanPrompt.js";
 import { validateBody } from "../../worker/index.js";
@@ -199,4 +199,12 @@ test("responseText skips thinking blocks and joins text blocks", () => {
   assert.equal(parseResponse(responseText(json)).primaryCondition, "cast_normal");
   assert.equal(responseText({ content: [] }, "[]"), "[]");
   assert.equal(responseText(null), "");
+});
+
+test("Claude 5 models get room to think; 4.x keep production's 1024", () => {
+  assert.equal(maxTokensFor("claude-sonnet-4-6"), 1024);
+  assert.equal(maxTokensFor("claude-opus-4-8"), 1024);
+  assert.equal(maxTokensFor("claude-sonnet-5-5"), 4096);
+  assert.equal(maxTokensFor("claude-fable-5-2"), 4096);
+  assert.equal(buildPayload("image/jpeg", "A", "", "m").max_tokens, 1024);
 });

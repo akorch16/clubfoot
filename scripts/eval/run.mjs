@@ -12,7 +12,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { buildPayload, parseResponse, responseText, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
 import { computeMetrics, PRICING, trueUrgency } from "../../src/services/evalMetrics.js";
-import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct, isCommittableInRepo } from "./lib.mjs";
+import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct, isCommittableInRepo, maxTokensFor } from "./lib.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -94,7 +94,7 @@ if (!apiKey) {
 
 async function callOnce(model, { p, mediaType }) {
   const data = (await readFile(p)).toString("base64");
-  const payload = buildPayload(mediaType, data, "", model);
+  const payload = buildPayload(mediaType, data, "", model, maxTokensFor(model));
   for (let attempt = 0; ; attempt++) {
     const start = Date.now();
     const res = await fetch("https://api.anthropic.com/v1/messages", {

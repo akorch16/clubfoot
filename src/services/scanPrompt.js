@@ -129,10 +129,11 @@ export function parseResponse(text) {
   }
 }
 
-export function buildPayload(mediaType, data, symptoms, model) {
+// maxTokens defaults to production's 1024 (the Worker caps it there).
+export function buildPayload(mediaType, data, symptoms, model, maxTokens = 1024) {
   return {
     model: model || MODEL,
-    max_tokens: 1024,
+    max_tokens: maxTokens,
     system: SYSTEM_PROMPT,
     messages: [
       {
