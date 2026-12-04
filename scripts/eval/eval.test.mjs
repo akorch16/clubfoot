@@ -189,3 +189,7 @@ test("since/until split one export into batches; heic is passed through for conv
   const earlier = convertTrainExport(recs, { source: "permission_granted", consent: "c", labeler: "a", includeFacebookTagged: true, until: cut });
   assert.deepEqual(earlier.images.map((i) => i.file), ["g0001.webp"]);
 });
+
+test("Claude 5 aliases resolve", () => {
+  assert.deepEqual(resolveModels("sonnet,sonnet5,opus5,haiku5,fable"), ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
+});
