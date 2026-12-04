@@ -1,4 +1,4 @@
-import { conditionMap } from "../data/conditions";
+import { conditionMap } from "../data/conditions.js";
 
 // Urgency tiers, ordered most→least severe. "meta" covers image_unclear /
 // no_relevant_anatomy / other_unlabeled — not a clinical severity.
@@ -101,6 +101,22 @@ export function computeMetrics(results, pricing = null) {
   const tierCounts = Object.fromEntries(URGENCY_TIERS.map((t) => [t, 0]));
   for (const r of results) tierCounts[trueUrgency(r.correction)] += 1;
 
+  // --- False alarms: truly "normal" photos flagged urgent ---
+  // The cost side of rounding urgency up. Over-flagging "normal" to "monitor"
+  // is the intended tradeoff; flagging it "urgent" sends a family to the
+  // clinic for nothing, so that's what we count.
+  const trueNormal = scored.filter((r) => trueUrgency(r.correction) === "normal");
+  const falseAlarmCount = trueNormal.filter((r) => r.predicted.urgency === "urgent").length;
+  const falseAlarmRate = trueNormal.length ? falseAlarmCount / trueNormal.length : null;
+
+  // --- Accuracy per true condition ---
+  const perCondition = {};
+  for (const r of scored) {
+    const c = (perCondition[r.correction] ??= { total: 0, correct: 0 });
+    c.total += 1;
+    if (r.predicted.primaryCondition === r.correction) c.correct += 1;
+  }
+
   return {
     total: results.length,
     scored: scored.length,
@@ -110,6 +126,14 @@ export function computeMetrics(results, pricing = null) {
     urgentFNR,
     trueUrgentCount: trueUrgent.length,
     urgentMissedCount: urgentMissed.length,
+    // 95% interval on the missed-urgent rate — with few urgent labels, "0%"
+    // can still mean "could be 25%". Report the upper bound, not just the point.
+    urgentFNRCI: wilsonInterval(urgentMissed.length, trueUrgent.length),
+    falseAlarmCount,
+    trueNormalCount: trueNormal.length,
+    falseAlarmRate,
+    falseAlarmCI: wilsonInterval(falseAlarmCount, trueNormal.length),
+    perCondition,
     urgencyConfusion,
     calibration,
     dangerous,
@@ -118,4 +142,19 @@ export function computeMetrics(results, pricing = null) {
     avgCost,
     avgLatencyMs,
   };
+}
+
+/**
+ * Wilson score interval for a binomial proportion k/n (default 95%).
+ * Unlike the naive ±1.96·sqrt(p(1-p)/n), it behaves at k=0 and small n —
+ * exactly the regime of rare urgent cases. Returns null when n is 0.
+ */
+export function wilsonInterval(k, n, z = 1.96) {
+  if (!n) return null;
+  const p = k / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  return { low: Math.max(0, center - half), high: Math.min(1, center + half) };
 }

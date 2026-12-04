@@ -1,0 +1,40 @@
+{
+  "name": "golden-v1",
+  "threshold": {
+    "urgentFNRUpper95Max": 0.15,
+    "decidedOn": "2026-12-04",
+    "note": "Set before the first run. Pass = upper 95% bound on missed-urgent rate <= 15%."
+  },
+  "images": [
+    {
+      "id": "g0001",
+      "file": "g0001.jpg",
+      "label": "cast_too_tight",
+      "split": "eval",
+      "source": "own",
+      "consent": "Our own child, 2026-03 casting",
+      "labeler": "orthopedist",
+      "notes": "Swollen, dusky toes at day 2"
+    },
+    {
+      "id": "g0002",
+      "file": "g0002.jpg",
+      "label": "cast_normal",
+      "split": "eval",
+      "source": "parent_consented",
+      "consent": "Consent form v1, signed 2026-12-10",
+      "labeler": "alex",
+      "notes": ""
+    },
+    {
+      "id": "g0003",
+      "file": "g0003.jpg",
+      "label": "brace_heel_not_seated",
+      "split": "fewshot",
+      "source": "permission_granted",
+      "consent": "Ponseti Foundation email permission 2026-12-15 — eval/few-shot use only",
+      "labeler": "orthopedist",
+      "notes": "Reserved for prompt examples; never scored"
+    }
+  ]
+}
