@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { conditions } from "../data/conditions";
 import { saveFeedback, exportFeedbackAsJSON, getFeedbackCount, clearAllData, dedupRecords } from "../services/feedback";
 import { importPdfFile } from "../services/pdfImport";
+import { resizeDataUrl } from "../components/CameraCapture";
 
 const DOMAIN_LABELS = {
   cast: "Cast",
@@ -28,11 +29,25 @@ export default function Train() {
   const [pdfResults, setPdfResults] = useState([]);
   const [pdfError, setPdfError] = useState("");
 
+  const [fileError, setFileError] = useState("");
+
   function handleFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFileError("");
     const reader = new FileReader();
-    reader.onload = (ev) => { setImageDataUrl(ev.target.result); setSaved(false); };
+    reader.onload = async (ev) => {
+      // Store a JPEG (like Scan does) so labels are usable by the eval: the
+      // API rejects HEIC and other formats.
+      const jpeg = await resizeDataUrl(ev.target.result, 1600);
+      if (!jpeg) {
+        setFileError("This browser can't read that photo format (often HEIC from an iPhone). Export it as JPEG, or use Safari.");
+        if (fileRef.current) fileRef.current.value = "";
+        return;
+      }
+      setImageDataUrl(jpeg);
+      setSaved(false);
+    };
     reader.readAsDataURL(file);
   }
 
@@ -241,6 +256,7 @@ export default function Train() {
               </div>
             )}
           </label>
+          {fileError && <p className="text-xs text-rose-600">{fileError}</p>}
           {imageDataUrl && (
             <button onClick={() => { setImageDataUrl(null); if (fileRef.current) fileRef.current.value = ""; }}
               className="text-xs text-slate-400 active:text-slate-600">

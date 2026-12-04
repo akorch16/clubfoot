@@ -25,6 +25,8 @@ const { values: a } = parseArgs({
     name: { type: "string" },
     "include-facebook-tagged": { type: "boolean", default: false },
     relabel: { type: "string" },
+    since: { type: "string" },
+    until: { type: "string" },
   },
 });
 
@@ -32,7 +34,8 @@ if (!a.from || !a.set || !a.threshold || !a.source || !a.consent) {
   console.log(`Usage: node scripts/eval/import-train.mjs --from <export.json> --set <new folder>
        --threshold <0-1, e.g. 0.15> --source <${SOURCES.join("|")}> --consent "<who agreed, when>"
        [--labeler alex] [--name golden-v1] [--relabel from=to,...]
-       [--include-facebook-tagged]  (older /train uploads; only with --source permission_granted)
+       [--include-facebook-tagged]  (older /train uploads, which were mis-tagged)
+       [--since 2026-12-04T19:30] [--until ...]  (labeled-at window; the export stores UTC, so add Z: 2026-12-04T19:30Z)
 --source/--consent apply to every imported photo; only import photos they're true for.`);
   process.exit(2);
 }
@@ -54,17 +57,17 @@ if (await access(path.join(setDir, "manifest.json")).then(() => true, () => fals
 const records = JSON.parse(await readFile(path.resolve(a.from), "utf8"));
 // --relabel other_unlabeled=cast_shape_incorrect[,from=to...]
 const relabel = Object.fromEntries((a.relabel ?? "").split(",").filter(Boolean).map((p) => p.split("=").map((x) => x.trim())));
-let converted;
-try {
-  converted = convertTrainExport(records, {
-    source: a.source, consent: a.consent, labeler: a.labeler,
-    includeFacebookTagged: a["include-facebook-tagged"], relabel,
-  });
-} catch (e) {
-  console.error(`Refusing: ${e.message}. Only use --include-facebook-tagged for photos you have written permission for.`);
-  process.exit(2);
-}
-const { images, files, skipped } = converted;
+const when = (v, flag) => {
+  if (!v) return null;
+  const t = Date.parse(v); // no timezone given → local time
+  if (Number.isNaN(t)) { console.error(`--${flag}: can't read "${v}" (use e.g. 2026-12-04T19:30)`); process.exit(2); }
+  return t;
+};
+const { images, files, skipped } = convertTrainExport(records, {
+  source: a.source, consent: a.consent, labeler: a.labeler,
+  includeFacebookTagged: a["include-facebook-tagged"], relabel,
+  since: when(a.since, "since"), until: when(a.until, "until"),
+});
 
 const manifest = {
   name: a.name ?? path.basename(setDir),
@@ -75,6 +78,35 @@ const manifest = {
   },
   images,
 };
+// Convert HEIC/HEIF (iPhone) to JPEG with macOS's built-in `sips`; the API
+// rejects HEIC. Done in a temp dir so nothing half-written lands in the set.
+const heic = files.filter((f) => f.file.endsWith(".heic"));
+if (heic.length) {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "clubfoot-heic-"));
+  try {
+    for (const f of heic) {
+      const src = path.join(tmp, f.file);
+      const jpgName = f.file.replace(/\.heic$/, ".jpg");
+      const dst = path.join(tmp, jpgName);
+      await writeFile(src, f.data);
+      try {
+        execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "1600", src, "--out", dst], { stdio: "ignore" });
+      } catch {
+        console.error(`Couldn't convert ${f.file} from HEIC to JPEG. This needs macOS (the built-in 'sips' tool).`);
+        process.exit(2);
+      }
+      f.data = await readFile(dst);
+      images.find((i) => i.file === f.file).file = jpgName;
+      f.file = jpgName;
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+  console.log(`Converted ${heic.length} HEIC photo(s) to JPEG.`);
+}
+
 const skippedLine = Object.entries(skipped).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
 if (images.length === 0) {
   console.error(`No photos to import from ${records.length ?? 0} record(s). Skipped: ${skippedLine}.`);

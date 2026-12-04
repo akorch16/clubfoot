@@ -133,7 +133,9 @@ export function formatSummary({ setName, promptVersion, runAt, threshold, perMod
 
 // --- Import from the /train page's "Export" JSON -----------------------------
 
-const EXT_FOR_MEDIA = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+// heic/heif are written as-is and must be converted to JPEG by the caller
+// (import-train.mjs uses macOS `sips`) — the API rejects them.
+const EXT_FOR_MEDIA = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic", "image/heif": "heic" };
 
 /**
  * Turn /train export records into golden-set entries. Pure: returns the
@@ -142,19 +144,18 @@ const EXT_FOR_MEDIA = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "
  * Facebook-imported records are ALWAYS skipped: they're other families'
  * photos, posted to a group, with no consent for this use.
  */
-export function convertTrainExport(records, { source, consent, labeler, startIndex = 1, includeFacebookTagged = false, relabel = {} }) {
+export function convertTrainExport(records, { source, consent, labeler, startIndex = 1, includeFacebookTagged = false, relabel = {}, since = null, until = null }) {
   // includeFacebookTagged: before Dec 2026 /train tagged hand uploads as
-  // facebook_import too. Only allowed with permission_granted, i.e. the
-  // person importing vouches for exactly where these photos came from.
-  if (includeFacebookTagged && source !== "permission_granted") {
-    throw new Error("includeFacebookTagged requires source permission_granted");
-  }
-  const skipped = { noLabel: 0, noImage: 0, facebook: 0, duplicate: 0, badLabel: 0, badImage: 0 };
+  // facebook_import too. Explicit opt-in only — the person importing vouches
+  // for where these photos came from (use since/until to pick the batch).
+  const skipped = { outsideWindow: 0, noLabel: 0, noImage: 0, facebook: 0, duplicate: 0, badLabel: 0, badImage: 0 };
   const seen = new Set();
   const images = [];
   const files = [];
   let n = startIndex;
   for (const r of Array.isArray(records) ? records : []) {
+    const ts = r.timestamp ? Date.parse(r.timestamp) : NaN;
+    if ((since && !(ts >= since)) || (until && !(ts < until))) { skipped.outsideWindow++; continue; }
     if ((r.source ?? "user_capture") === "facebook_import" && !includeFacebookTagged) { skipped.facebook++; continue; }
     const label = relabel[r.correction] ?? r.correction;
     if (!label) { skipped.noLabel++; continue; }

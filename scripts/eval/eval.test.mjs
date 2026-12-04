@@ -144,7 +144,7 @@ test("convertTrainExport keeps labeled own photos, skips facebook/unlabeled/dupe
   assert.deepEqual(images.map((i) => [i.id, i.label, i.labeler]), [["g0001", "cast_too_tight", "alex"], ["g0002", "cast_normal", "Dr. X"]]);
   assert.equal(images[0].notes, "dusky toes");
   assert.equal(files[0].data.toString(), "fakejpeg");
-  assert.deepEqual(skipped, { noLabel: 1, noImage: 1, facebook: 1, duplicate: 1, badLabel: 1, badImage: 0 });
+  assert.deepEqual(skipped, { outsideWindow: 0, noLabel: 1, noImage: 1, facebook: 1, duplicate: 1, badLabel: 1, badImage: 0 });
   const manifest = { name: "t", threshold: { urgentFNRUpper95Max: 0.15, decidedOn: "2026-12-04" }, images };
   assert.deepEqual(validateManifest(manifest).errors, []);
 });
@@ -165,7 +165,7 @@ test("manual_upload records (hand-uploaded on /train) are imported", () => {
 test("facebook-tagged records import only with explicit opt-in + permission_granted, and relabel works", () => {
   const img = "data:image/webp;base64," + Buffer.from("x").toString("base64");
   const recs = [{ id: "p", imageHash: "p", correction: "other_unlabeled", correctionNote: "knee angle", imageData: img, source: "facebook_import" }];
-  assert.throws(() => convertTrainExport(recs, { source: "own", consent: "c", labeler: "a", includeFacebookTagged: true }));
+  assert.equal(convertTrainExport(recs, { source: "own", consent: "c", labeler: "a" }).images.length, 0); // opt-in required
   const { images } = convertTrainExport(recs, {
     source: "permission_granted", consent: "Foundation email", labeler: "alex",
     includeFacebookTagged: true, relabel: { other_unlabeled: "cast_shape_incorrect" },
@@ -173,4 +173,19 @@ test("facebook-tagged records import only with explicit opt-in + permission_gran
   assert.equal(images.length, 1);
   assert.equal(images[0].label, "cast_shape_incorrect");
   assert.match(images[0].notes, /^\[relabeled from other_unlabeled\] knee angle/);
+});
+
+test("since/until split one export into batches; heic is passed through for conversion", () => {
+  const webp = "data:image/webp;base64," + Buffer.from("x").toString("base64");
+  const heic = "data:image/heic;base64," + Buffer.from("y").toString("base64");
+  const recs = [
+    { id: "a", imageHash: "a", timestamp: "2026-12-04T19:20:00Z", correction: "other_unlabeled", imageData: webp, source: "facebook_import" },
+    { id: "b", imageHash: "b", timestamp: "2026-12-04T19:36:00Z", correction: "cast_normal", imageData: heic, source: "facebook_import" },
+  ];
+  const cut = Date.parse("2026-12-04T19:30:00Z");
+  const later = convertTrainExport(recs, { source: "own", consent: "c", labeler: "a", includeFacebookTagged: true, since: cut });
+  assert.deepEqual(later.images.map((i) => [i.label, i.file]), [["cast_normal", "g0001.heic"]]);
+  assert.equal(later.skipped.outsideWindow, 1);
+  const earlier = convertTrainExport(recs, { source: "permission_granted", consent: "c", labeler: "a", includeFacebookTagged: true, until: cut });
+  assert.deepEqual(earlier.images.map((i) => i.file), ["g0001.webp"]);
 });
