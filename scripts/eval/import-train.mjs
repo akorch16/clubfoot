@@ -60,6 +60,15 @@ const manifest = {
   },
   images,
 };
+const skippedLine = Object.entries(skipped).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+if (images.length === 0) {
+  console.error(`No photos to import from ${records.length ?? 0} record(s). Skipped: ${skippedLine}.`);
+  if (skipped.facebook) {
+    console.error(`  ${skipped.facebook} record(s) are tagged facebook_import. Before Dec 2026, /train tagged hand-uploaded photos`);
+    console.error(`  that way too, so they can't be told apart from real Facebook imports — re-upload those photos on /train.`);
+  }
+  process.exit(2);
+}
 const { errors } = validateManifest(manifest);
 if (errors.length) {
   console.error("Would produce an invalid manifest:\n  " + errors.slice(0, 20).join("\n  "));
@@ -74,7 +83,7 @@ const byTier = {};
 for (const i of images) byTier[trueUrgency(i.label)] = (byTier[trueUrgency(i.label)] ?? 0) + 1;
 console.log(`Wrote ${images.length} photos + manifest.json to ${setDir}`);
 console.log(`  by true urgency: ${Object.entries(byTier).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}`);
-console.log(`  skipped: ${Object.entries(skipped).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}`);
+console.log(`  skipped: ${skippedLine}`);
 if ((byTier.urgent ?? 0) < 30) {
   console.log(`  note: ${byTier.urgent ?? 0} urgent photos — under ~30, the pass check will likely FAIL on uncertainty alone. That's the honest result, not a bug.`);
 }

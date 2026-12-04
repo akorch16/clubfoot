@@ -65,7 +65,7 @@ function save(records) {
 /**
  * Save a feedback record. Image is stored in IndexedDB; metadata in localStorage.
  * payload: { feedback: "helpful"|"not_helpful"|null, correction: conditionId|null,
- *            correctionNote: string|null, source: "user_capture"|"facebook_import",
+ *            correctionNote: string|null, source: "user_capture"|"manual_upload"|"facebook_import",
  *            trustedContributor: string|null }
  */
 export async function saveFeedback(base64DataUrl, diagnosis, payload) {
