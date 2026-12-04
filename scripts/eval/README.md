@@ -1,0 +1,83 @@
+# Private golden-set eval for Scan & Assess
+
+Measures how often Scan misses an urgent cast/brace problem, per model, on a
+labeled photo set that **never enters this repo** (it's public, and these are
+health photos of infants).
+
+## 1. Make the set (outside the repo)
+
+```
+~/clubfoot-evals/golden-v1/      ← a private folder or a separate PRIVATE repo
+  manifest.json
+  g0001.jpg
+  g0002.jpg
+  ...
+```
+
+(`eval-data/` inside this repo also works — it's gitignored. The runner refuses
+any folder inside the repo that git would commit.)
+
+Copy `manifest.example.json` as a start. Every image needs:
+
+| field | meaning |
+|---|---|
+| `id` | stable id, e.g. `g0042` — shows up in results so you can find the photo |
+| `file` | file name inside the set folder (jpg/png/webp/gif, under ~3.75MB) |
+| `label` | the TRUE condition — must be an id from `src/data/conditions.js` |
+| `split` | `eval` (scored) or `fewshot` (reserved for prompt examples, never scored) |
+| `source` | `own`, `parent_consented`, or `permission_granted` |
+| `consent` | who agreed, when, under what form/permission |
+| `labeler` | who decided the label — ideally `orthopedist` for anything urgent |
+
+Urgency isn't labeled separately — it comes from the condition's `urgency` in
+`conditions.js`, the same mapping the app uses.
+
+### Pre-register the threshold
+
+`threshold.urgentFNRUpper95Max` and `threshold.decidedOn` are required. Set
+them **before the first run** and don't move them after seeing results.
+
+The check uses the **upper 95% bound** on the missed-urgent rate, so a small
+set can't pass by luck:
+
+| urgent photos, 0 missed | missed-urgent rate could still be up to |
+|---|---|
+| 10 | ~28% |
+| 30 | ~11% |
+| 60 | ~6% |
+
+So aim for ≥30 `urgent`-condition photos, plus a similar number of `normal`
+ones so false alarms (normal → urgent) are measurable too.
+
+## 2. Run
+
+```
+export ANTHROPIC_API_KEY=...          # your own key; calls go direct, not via the site's Worker
+npm run eval -- --set ~/clubfoot-evals/golden-v1 --dry-run          # validate only, free
+npm run eval -- --set ~/clubfoot-evals/golden-v1 --models haiku,sonnet,opus
+```
+
+Options: `--models` (haiku, sonnet, opus; default sonnet), `--limit N`,
+`--concurrency 2`, `--out <folder>` (default `<set>/results`).
+
+It uses the exact prompt, payload and parser the live app uses
+(`src/services/scanPrompt.js`), stamped with `PROMPT_VERSION`.
+
+## 3. Read the results
+
+Each run writes `eval-<timestamp>.md` (summary table) and `.json`
+(per-image predictions, usage, cost — no image data) to the results folder.
+The summary reports per model:
+
+- **Missed urgent** — k/n, rate and 95% interval. The headline number.
+- **False alarms** — truly normal photos called urgent.
+- **Condition accuracy**, overall and per condition.
+- **Urgent photos called NORMAL** — by id, so you can look at each one.
+
+Exit code is 0 if every model passes the threshold, 1 if any fails — so a
+private repo's CI can gate prompt/model changes on it.
+
+## When to rerun
+
+Any change to `src/services/scanPrompt.js` (prompt, condition list) or the
+default model. `PROMPT_VERSION` changes automatically when the prompt does.
