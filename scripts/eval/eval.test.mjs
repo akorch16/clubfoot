@@ -125,3 +125,32 @@ test("the Scan payload is accepted by the hardened Worker (with and without symp
     assert.equal(v.body.model, MODEL);
   }
 });
+
+// --- /train export import ---
+import { convertTrainExport, isCommittableInRepo } from "./lib.mjs";
+
+test("convertTrainExport keeps labeled own photos, skips facebook/unlabeled/dupes", () => {
+  const img = "data:image/jpeg;base64," + Buffer.from("fakejpeg").toString("base64");
+  const records = [
+    { id: "r1", imageHash: "h1", correction: "cast_too_tight", correctionNote: "dusky toes", imageData: img },
+    { id: "r2", imageHash: "h1", correction: "cast_too_tight", imageData: img }, // duplicate
+    { id: "r3", imageHash: "h3", correction: "cast_normal", imageData: img, source: "facebook_import" },
+    { id: "r4", imageHash: "h4", correction: null, imageData: img },
+    { id: "r5", imageHash: "h5", correction: "cast_normal", imageData: null },
+    { id: "r6", imageHash: "h6", correction: "not_a_condition", imageData: img },
+    { id: "r7", imageHash: "h7", correction: "cast_normal", imageData: img, trustedContributor: "Dr. X" },
+  ];
+  const { images, files, skipped } = convertTrainExport(records, { source: "own", consent: "ours", labeler: "alex" });
+  assert.deepEqual(images.map((i) => [i.id, i.label, i.labeler]), [["g0001", "cast_too_tight", "alex"], ["g0002", "cast_normal", "Dr. X"]]);
+  assert.equal(images[0].notes, "dusky toes");
+  assert.equal(files[0].data.toString(), "fakejpeg");
+  assert.deepEqual(skipped, { noLabel: 1, noImage: 1, facebook: 1, duplicate: 1, badLabel: 1, badImage: 0 });
+  const manifest = { name: "t", threshold: { urgentFNRUpper95Max: 0.15, decidedOn: "2026-12-04" }, images };
+  assert.deepEqual(validateManifest(manifest).errors, []);
+});
+
+test("isCommittableInRepo: outside repo is fine, inside needs gitignore", () => {
+  assert.equal(isCommittableInRepo("/home/x/evals", "/repo", () => false), false);
+  assert.equal(isCommittableInRepo("/repo/eval-data/s", "/repo", () => true), false);
+  assert.equal(isCommittableInRepo("/repo/stuff", "/repo", () => false), true);
+});
