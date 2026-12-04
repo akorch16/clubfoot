@@ -161,3 +161,16 @@ test("manual_upload records (hand-uploaded on /train) are imported", () => {
   assert.equal(images.length, 1);
   assert.equal(images[0].file, "g0001.webp");
 });
+
+test("facebook-tagged records import only with explicit opt-in + permission_granted, and relabel works", () => {
+  const img = "data:image/webp;base64," + Buffer.from("x").toString("base64");
+  const recs = [{ id: "p", imageHash: "p", correction: "other_unlabeled", correctionNote: "knee angle", imageData: img, source: "facebook_import" }];
+  assert.throws(() => convertTrainExport(recs, { source: "own", consent: "c", labeler: "a", includeFacebookTagged: true }));
+  const { images } = convertTrainExport(recs, {
+    source: "permission_granted", consent: "Foundation email", labeler: "alex",
+    includeFacebookTagged: true, relabel: { other_unlabeled: "cast_shape_incorrect" },
+  });
+  assert.equal(images.length, 1);
+  assert.equal(images[0].label, "cast_shape_incorrect");
+  assert.match(images[0].notes, /^\[relabeled from other_unlabeled\] knee angle/);
+});

@@ -199,6 +199,14 @@ Template for a new entry:
 
 ---
 
+## S023 — Ignacio Ponseti Foundation — Incorrect shape of the casts
+- **Citation:** Ignacio Ponseti Foundation (Warsaw, Poland). "Incorrect shape of the casts." ponseti.eu, 5 January 2023.
+- **URL:** https://ponseti.eu/incorrect-shape-of-the-casts/
+- **Tier:** 6 (patient-education page from a Ponseti-focused foundation; not peer-reviewed; quotes Ponseti and Morcuende). Strong for describing what a correct vs. incorrect cast LOOKS like; don't use it alone for numeric outcome claims. Some statements are the foundation's opinion stated as fact (e.g. "each additional cast over 8 causes deformities") — not admissible without a higher-tier source.
+- **Topics:** cast shape, long-leg cast, knee flexion, cast slippage, cast splint, short cast, toes visible, forefoot overcorrection
+- **Key facts extracted:** The Ponseti cast is a long-leg cast "from the toes to the groin", knee flexed at 90° (110–120° for atypical/complex clubfoot). Splints and short (below-knee) casts are not appropriate. Casts should follow the shape of the leg and foot (not a straight "tube"), with an anatomically shaped heel; not too thin or too thick. All toes should be visible, side by side, on a plaster platform. Toes "disappearing" into the cast are a red flag for slipping. "The cast, which slides off, should be removed immediately! The same case applies to too tight cast." Each cast should progressively change foot position (~10–15° more external rotation per cast; ~70° before tenotomy). Photos on the page are © the Foundation; many from unknown authors.
+- **Used on site:** Scan condition `cast_shape_incorrect` (`src/data/conditions.js`) and the cast-shape rule in `src/services/scanPrompt.js`, alongside S010. Photos used privately for Scan evaluation only, with the Foundation's permission (private testing only — not published, not used as prompt examples).
+
 ## Candidates seen but not yet formally verified for this library
 
 These came up during earlier research in this project (referenced in `docs/content-audit.md` on branch `claude/content-audit`) but haven't been re-read and admitted here with full extracted facts. Don't cite them on the site until they've been through the "sourcing a new claim" workflow and get a proper `S0xx` entry. (Gillette Children's and Global-HELP's *Clubfoot: Ponseti Management* were both on this list — now admitted as S016 and S020.)

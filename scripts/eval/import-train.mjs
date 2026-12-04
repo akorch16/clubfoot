@@ -23,13 +23,16 @@ const { values: a } = parseArgs({
     consent: { type: "string" },
     labeler: { type: "string", default: "alex" },
     name: { type: "string" },
+    "include-facebook-tagged": { type: "boolean", default: false },
+    relabel: { type: "string" },
   },
 });
 
 if (!a.from || !a.set || !a.threshold || !a.source || !a.consent) {
   console.log(`Usage: node scripts/eval/import-train.mjs --from <export.json> --set <new folder>
        --threshold <0-1, e.g. 0.15> --source <${SOURCES.join("|")}> --consent "<who agreed, when>"
-       [--labeler alex] [--name golden-v1]
+       [--labeler alex] [--name golden-v1] [--relabel from=to,...]
+       [--include-facebook-tagged]  (older /train uploads; only with --source permission_granted)
 --source/--consent apply to every imported photo; only import photos they're true for.`);
   process.exit(2);
 }
@@ -49,7 +52,19 @@ if (await access(path.join(setDir, "manifest.json")).then(() => true, () => fals
 }
 
 const records = JSON.parse(await readFile(path.resolve(a.from), "utf8"));
-const { images, files, skipped } = convertTrainExport(records, { source: a.source, consent: a.consent, labeler: a.labeler });
+// --relabel other_unlabeled=cast_shape_incorrect[,from=to...]
+const relabel = Object.fromEntries((a.relabel ?? "").split(",").filter(Boolean).map((p) => p.split("=").map((x) => x.trim())));
+let converted;
+try {
+  converted = convertTrainExport(records, {
+    source: a.source, consent: a.consent, labeler: a.labeler,
+    includeFacebookTagged: a["include-facebook-tagged"], relabel,
+  });
+} catch (e) {
+  console.error(`Refusing: ${e.message}. Only use --include-facebook-tagged for photos you have written permission for.`);
+  process.exit(2);
+}
+const { images, files, skipped } = converted;
 
 const manifest = {
   name: a.name ?? path.basename(setDir),

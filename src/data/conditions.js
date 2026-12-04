@@ -36,6 +36,16 @@ export const conditions = [
     actionText: "Call your care team to report this. A loose cast may not be holding the correction.",
     description: "The cast appears to be gapping away from the leg or sliding. A loose cast does not maintain the correction between appointments.",
   },
+  {
+    // Shape rules: sources/index.md#S010 (above-knee, flexed-knee casting) and #S023
+    id: "cast_shape_incorrect",
+    domain: "cast",
+    label: "Cast shape may be incorrect",
+    urgency: "urgent",
+    color: "red",
+    actionText: "Send this photo to your care team today and ask whether the cast is holding the correction. If the cast is slipping or the toes look discolored, call them now.",
+    description: "Ponseti casts normally run from the toes to the groin with the knee bent at about a right angle, and follow the shape of the leg, heel, and foot. This cast looks shorter, straighter, bulkier, or less shaped than that, which can mean it isn't holding the correction.",
+  },
 
   // Brace / AFO domain
   {
