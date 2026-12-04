@@ -1,5 +1,6 @@
 // Pure helpers for the private golden-set eval runner (no network, no fs
 // writes) so they can be unit tested. See scripts/eval/README.md.
+import path from "node:path";
 import { conditionMap } from "../../src/data/conditions.js";
 
 export const SPLITS = ["eval", "fewshot"];
@@ -128,4 +129,56 @@ export function formatSummary({ setName, promptVersion, runAt, threshold, perMod
     }
   }
   return lines.join("\n") + "\n";
+}
+
+// --- Import from the /train page's "Export" JSON -----------------------------
+
+const EXT_FOR_MEDIA = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+
+/**
+ * Turn /train export records into golden-set entries. Pure: returns the
+ * manifest images plus decoded file buffers, and counts of what was skipped.
+ *
+ * Facebook-imported records are ALWAYS skipped: they're other families'
+ * photos, posted to a group, with no consent for this use.
+ */
+export function convertTrainExport(records, { source, consent, labeler, startIndex = 1 }) {
+  const skipped = { noLabel: 0, noImage: 0, facebook: 0, duplicate: 0, badLabel: 0, badImage: 0 };
+  const seen = new Set();
+  const images = [];
+  const files = [];
+  let n = startIndex;
+  for (const r of Array.isArray(records) ? records : []) {
+    if ((r.source ?? "user_capture") === "facebook_import") { skipped.facebook++; continue; }
+    if (!r.correction) { skipped.noLabel++; continue; }
+    if (!conditionMap[r.correction]) { skipped.badLabel++; continue; }
+    if (!r.imageData) { skipped.noImage++; continue; }
+    const key = r.imageHash ?? r.imageData.slice(0, 200);
+    if (seen.has(key)) { skipped.duplicate++; continue; }
+    const m = /^data:(image\/[a-z+]+);base64,(.+)$/s.exec(r.imageData);
+    if (!m || !EXT_FOR_MEDIA[m[1]]) { skipped.badImage++; continue; }
+    seen.add(key);
+    const id = `g${String(n++).padStart(4, "0")}`;
+    const file = `${id}.${EXT_FOR_MEDIA[m[1]]}`;
+    images.push({
+      id,
+      file,
+      label: r.correction,
+      split: "eval",
+      source,
+      consent,
+      labeler: r.trustedContributor || labeler,
+      notes: r.correctionNote ?? "",
+      importedFrom: r.id ?? null,
+    });
+    files.push({ file, data: Buffer.from(m[2], "base64") });
+  }
+  return { images, files, skipped };
+}
+
+// True if `dir` is inside the repo and git would NOT ignore it.
+export function isCommittableInRepo(dir, repoRoot, isIgnored) {
+  const rel = path.relative(repoRoot, dir);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  return !isIgnored(dir);
 }

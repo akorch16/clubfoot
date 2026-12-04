@@ -32,6 +32,22 @@ Copy `manifest.example.json` as a start. Every image needs:
 Urgency isn't labeled separately — it comes from the condition's `urgency` in
 `conditions.js`, the same mapping the app uses.
 
+### Shortcut: start from your /train labels
+
+On the site, open `/#/train` (same browser you labeled in) → **Export**. Then:
+
+```
+npm run eval:import -- --from ~/Downloads/clubfoot-training-YYYY-MM-DD.json \
+  --set ~/clubfoot-evals/golden-v1 --threshold 0.15 \
+  --source own --consent "Our own child's photos" --labeler alex
+```
+
+It writes the photos + a valid manifest, skipping unlabeled, image-less and
+duplicate records, and **always skipping Facebook-imported records** (other
+families' photos). `--source`/`--consent` apply to every photo imported, so only
+import an export they're true for. Delete the export JSON afterwards — it holds
+the photos.
+
 ### Pre-register the threshold
 
 `threshold.urgentFNRUpper95Max` and `threshold.decidedOn` are required. Set

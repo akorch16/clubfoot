@@ -12,7 +12,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { buildPayload, parseResponse, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
 import { computeMetrics, PRICING, trueUrgency } from "../../src/services/evalMetrics.js";
-import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct } from "./lib.mjs";
+import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct, isCommittableInRepo } from "./lib.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -37,12 +37,11 @@ const setDir = path.resolve(args.set);
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 
 // Refuse to run on a set inside this (public) repo unless git ignores it.
+const ignored = (d) => {
+  try { execFileSync("git", ["check-ignore", "-q", d], { cwd: repoRoot }); return true; } catch { return false; }
+};
 function assertNotCommittable(dir) {
-  const rel = path.relative(repoRoot, dir);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return;
-  try {
-    execFileSync("git", ["check-ignore", "-q", dir], { cwd: repoRoot });
-  } catch {
+  if (isCommittableInRepo(dir, repoRoot, ignored)) {
     console.error(`Refusing: ${dir} is inside the public repo and NOT gitignored. Move it outside the repo, or under eval-data/.`);
     process.exit(2);
   }

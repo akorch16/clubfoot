@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test worker/index.test.mjs scripts/eval/eval.test.mjs",
-    "eval": "node scripts/eval/run.mjs"
+    "eval": "node scripts/eval/run.mjs",
+    "eval:import": "node scripts/eval/import-train.mjs"
   },
   "dependencies": {
     "react": "^18.2.0",
