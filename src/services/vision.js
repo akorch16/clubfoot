@@ -1,4 +1,4 @@
-import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload } from "./scanPrompt.js";
+import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload, responseText } from "./scanPrompt.js";
 
 export { MODEL, PROMPT_VERSION };
 
@@ -74,7 +74,7 @@ async function callModel(base64DataUrl, symptoms, model) {
   }
 
   const json = await response.json();
-  return { text: json.content?.[0]?.text ?? "", usage: json.usage ?? null };
+  return { text: responseText(json), usage: json.usage ?? null };
 }
 
 export async function analyzeImage(base64DataUrl, symptoms = "", { model } = {}) {

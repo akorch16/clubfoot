@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { validateManifest, resolveModels, checkThreshold, formatSummary } from "./lib.mjs";
 import { computeMetrics, wilsonInterval } from "../../src/services/evalMetrics.js";
-import { buildPayload, parseResponse, FALLBACK, MODEL } from "../../src/services/scanPrompt.js";
+import { buildPayload, parseResponse, responseText, FALLBACK, MODEL } from "../../src/services/scanPrompt.js";
 import { validateBody } from "../../worker/index.js";
 
 const example = JSON.parse(readFileSync(new URL("./manifest.example.json", import.meta.url)));
@@ -192,4 +192,11 @@ test("since/until split one export into batches; heic is passed through for conv
 
 test("Claude 5 aliases resolve", () => {
   assert.deepEqual(resolveModels("sonnet,sonnet5,opus5,haiku5,fable"), ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
+});
+
+test("responseText skips thinking blocks and joins text blocks", () => {
+  const json = { content: [{ type: "thinking", thinking: "..." }, { type: "text", text: '{"primaryCondition":' }, { type: "text", text: '"cast_normal"}' }] };
+  assert.equal(parseResponse(responseText(json)).primaryCondition, "cast_normal");
+  assert.equal(responseText({ content: [] }, "[]"), "[]");
+  assert.equal(responseText(null), "");
 });
