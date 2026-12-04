@@ -142,16 +142,23 @@ const EXT_FOR_MEDIA = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "
  * Facebook-imported records are ALWAYS skipped: they're other families'
  * photos, posted to a group, with no consent for this use.
  */
-export function convertTrainExport(records, { source, consent, labeler, startIndex = 1 }) {
+export function convertTrainExport(records, { source, consent, labeler, startIndex = 1, includeFacebookTagged = false, relabel = {} }) {
+  // includeFacebookTagged: before Dec 2026 /train tagged hand uploads as
+  // facebook_import too. Only allowed with permission_granted, i.e. the
+  // person importing vouches for exactly where these photos came from.
+  if (includeFacebookTagged && source !== "permission_granted") {
+    throw new Error("includeFacebookTagged requires source permission_granted");
+  }
   const skipped = { noLabel: 0, noImage: 0, facebook: 0, duplicate: 0, badLabel: 0, badImage: 0 };
   const seen = new Set();
   const images = [];
   const files = [];
   let n = startIndex;
   for (const r of Array.isArray(records) ? records : []) {
-    if ((r.source ?? "user_capture") === "facebook_import") { skipped.facebook++; continue; }
-    if (!r.correction) { skipped.noLabel++; continue; }
-    if (!conditionMap[r.correction]) { skipped.badLabel++; continue; }
+    if ((r.source ?? "user_capture") === "facebook_import" && !includeFacebookTagged) { skipped.facebook++; continue; }
+    const label = relabel[r.correction] ?? r.correction;
+    if (!label) { skipped.noLabel++; continue; }
+    if (!conditionMap[label]) { skipped.badLabel++; continue; }
     if (!r.imageData) { skipped.noImage++; continue; }
     const key = r.imageHash ?? r.imageData.slice(0, 200);
     if (seen.has(key)) { skipped.duplicate++; continue; }
@@ -163,12 +170,12 @@ export function convertTrainExport(records, { source, consent, labeler, startInd
     images.push({
       id,
       file,
-      label: r.correction,
+      label,
       split: "eval",
       source,
       consent,
       labeler: r.trustedContributor || labeler,
-      notes: r.correctionNote ?? "",
+      notes: (label !== r.correction ? `[relabeled from ${r.correction}] ` : "") + (r.correctionNote ?? ""),
       importedFrom: r.id ?? null,
     });
     files.push({ file, data: Buffer.from(m[2], "base64") });
