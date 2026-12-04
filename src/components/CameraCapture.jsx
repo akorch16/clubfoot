@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
 
-function resizeDataUrl(dataUrl, maxPx = 1200) {
+// Re-encodes any image the browser can decode (incl. HEIC in Safari) as a
+// JPEG, which the API accepts. Resolves null if the browser can't decode it.
+export function resizeDataUrl(dataUrl, maxPx = 1200) {
   return new Promise((resolve) => {
     const img = new Image();
+    img.onerror = () => resolve(null);
     img.onload = () => {
       const scale = Math.min(maxPx / img.width, maxPx / img.height, 1);
       const canvas = document.createElement("canvas");
@@ -49,7 +52,7 @@ export default function CameraCapture({ onCapture }) {
     const file = e.target.files?.[0];
     if (!file) return;
     const raw = await readFileAsDataUrl(file);
-    const resized = await resizeDataUrl(raw);
+    const resized = (await resizeDataUrl(raw)) ?? raw;
     setPending(resized);
     setPreview(resized);
     e.target.value = "";
