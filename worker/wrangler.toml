@@ -1,3 +1,27 @@
 name = "clubfoot-proxy"
 main = "index.js"
 compatibility_date = "2024-09-01"
+
+# Secrets (set once with `npx wrangler secret put ANTHROPIC_API_KEY`) are
+# never stored in this file.
+
+[vars]
+# Per-IP requests per minute for the in-memory fallback limiter.
+RATE_LIMIT_PER_MIN = "30"
+# Comma-separated extra origins, e.g. for local dev against the real Worker:
+# EXTRA_ORIGINS = "http://localhost:5173"
+EXTRA_ORIGINS = ""
+
+# Cloudflare's rate-limiting binding gives a limit shared across isolates
+# (the in-memory fallback is per-isolate only). The code uses it automatically
+# when an env.RATE_LIMITER binding exists, and falls back if it doesn't.
+# NOTE: syntax below is from memory and NOT verified against current Cloudflare
+# docs from this environment — check developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+# before uncommenting.
+#
+# [[ratelimits]]
+# name = "RATE_LIMITER"
+# namespace_id = "1001"
+#   [ratelimits.simple]
+#   limit = 30
+#   period = 60
