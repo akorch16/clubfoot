@@ -73,7 +73,7 @@ npm run eval -- --set ~/clubfoot-evals/golden-v1 --dry-run          # validate o
 npm run eval -- --set ~/clubfoot-evals/golden-v1 --models haiku,sonnet,opus
 ```
 
-Options: `--models` (haiku, sonnet, opus; default sonnet), `--limit N`,
+Options: `--models` (haiku, sonnet, opus = Claude 4.x; haiku5, sonnet5, opus5, fable = Claude 5; default sonnet), `--limit N`,
 `--concurrency 2`, `--out <folder>` (default `<set>/results`).
 
 It uses the exact prompt, payload and parser the live app uses

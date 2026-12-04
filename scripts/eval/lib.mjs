@@ -12,8 +12,14 @@ export const MAX_IMAGE_BYTES = Math.floor((5 * 1024 * 1024 * 3) / 4);
 
 export const MODEL_ALIASES = {
   haiku: "claude-haiku-4-5",
-  sonnet: "claude-sonnet-4-6",
+  sonnet: "claude-sonnet-4-6", // Scan's production model (MODEL in scanPrompt.js)
   opus: "claude-opus-4-8",
+  // Claude 5 family — eval only; not allowed by the Worker until a result
+  // justifies switching production. No pricing entry yet, so $/scan shows "—".
+  haiku5: "claude-haiku-5-5",
+  sonnet5: "claude-sonnet-5-5",
+  opus5: "claude-opus-5-5",
+  fable: "claude-fable-5-2",
 };
 
 /**
