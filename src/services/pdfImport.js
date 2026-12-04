@@ -1,6 +1,7 @@
 import { conditions } from "../data/conditions";
 import { saveFeedback } from "./feedback";
 import { getStoredApiKey } from "./vision";
+import { responseText } from "./scanPrompt.js";
 
 const WORKER_URL = import.meta.env.VITE_WORKER_URL ?? "";
 const VALID_IDS = conditions.filter((c) => c.domain !== "meta").map((c) => c.id).join(", ");
@@ -91,7 +92,7 @@ async function extractCases(imageDataUrl) {
 
   if (!response.ok) return [];
   const json = await response.json();
-  const text = json.content?.[0]?.text ?? "[]";
+  const text = responseText(json, "[]");
   try {
     const match = text.match(/\[[\s\S]*\]/);
     return match ? JSON.parse(match[0]) : [];
