@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test worker/index.test.mjs scripts/eval/eval.test.mjs src/data/content.test.mjs scripts/agent-eval/gold.test.mjs",
+    "test": "node --test worker/index.test.mjs scripts/eval/eval.test.mjs src/data/content.test.mjs scripts/agent-eval/gold.test.mjs src/services/contract.test.mjs",
     "eval": "node scripts/eval/run.mjs",
     "eval:import": "node scripts/eval/import-train.mjs"
   },

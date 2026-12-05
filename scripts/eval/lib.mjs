@@ -124,8 +124,10 @@ export function formatSummary({ setName, promptVersion, runAt, threshold, perMod
         `${m.avgCost == null ? "—" : `$${m.avgCost.toFixed(4)}`} | ${verdict.pass ? "PASS" : "FAIL"} — ${verdict.reason} |`
     );
   }
-  for (const [model, { metrics: m }] of Object.entries(perModel)) {
-    lines.push("", `## ${model}`, "", "Accuracy by true condition:", "");
+  for (const [model, { metrics: m, contract }] of Object.entries(perModel)) {
+    lines.push("", `## ${model}`);
+    if (contract?.total) lines.push("", `Output contract: ${contract.total} flagged or repaired (${Object.entries(contract.byRule).map(([k, v]) => `${k} ${v}`).join(", ")}). Scores use the repaired output; raw predictions are in the .json.`);
+    lines.push("", "Accuracy by true condition:", "");
     for (const [cond, c] of Object.entries(m.perCondition).sort()) {
       lines.push(`- ${cond}: ${c.correct}/${c.total}`);
     }

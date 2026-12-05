@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { buildPayload, parseResponse, responseText, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
+import { buildPayload, parseResponse, responseText, enforceContract, CONTRACT_VERSION, PROMPT_VERSION } from "../../src/services/scanPrompt.js";
 import { computeMetrics, PRICING, trueUrgency } from "../../src/services/evalMetrics.js";
 import { validateManifest, resolveModels, checkThreshold, formatSummary, MEDIA_TYPES, MAX_IMAGE_BYTES, pct, isCommittableInRepo, maxTokensFor } from "./lib.mjs";
 
@@ -105,12 +105,14 @@ async function callOnce(model, { p, mediaType }) {
     if (res.ok) {
       const json = await res.json();
       const text = responseText(json);
-      const predicted = parseResponse(text);
+      const raw = parseResponse(text);
+      const { diagnosis: predicted, violations } = enforceContract(raw);
       // If the answer couldn't be parsed, keep enough to debug it — a harness
       // failure must not silently look like the model saying "unclear".
       const parseFailed = !text.match(/\{[\s\S]*\}/) || !predicted.primaryCondition || predicted.reasoning?.startsWith("Could not parse");
       return {
         predicted, usage: json.usage ?? null, latencyMs: Date.now() - start, error: null,
+        ...(violations.length && { predictedRaw: raw, contractViolations: violations }),
         ...(parseFailed && { parseFailed: true, stopReason: json.stop_reason ?? null, blockTypes: (json.content ?? []).map((b) => b.type), rawText: text.slice(0, 500) }),
       };
     }
@@ -152,8 +154,12 @@ for (const model of models) {
   );
   const parseFails = rows.filter((r) => r.parseFailed).length;
   if (parseFails) console.log(`  ⚠ ${parseFails}/${rows.length} answers couldn't be parsed (scored as image_unclear) — likely a harness/model-format issue, not a judgment. See parseFailed rows in the .json.`);
+  const byRule = {};
+  for (const r of rows) for (const v of r.contractViolations ?? []) byRule[v.rule] = (byRule[v.rule] ?? 0) + 1;
+  const contract = { total: Object.values(byRule).reduce((a, b) => a + b, 0), byRule };
+  if (contract.total) console.log(`  contract: ${contract.total} flagged/repaired (${Object.entries(byRule).map(([k, v]) => `${k} ${v}`).join(", ")}) — the scores below use the repaired output`);
   const verdict = checkThreshold(metrics, manifest.threshold);
-  perModel[model] = { metrics, verdict, items: rows };
+  perModel[model] = { metrics, verdict, contract, items: rows };
   console.log(`  missed urgent ${metrics.urgentMissedCount}/${metrics.trueUrgentCount} (${pct(metrics.urgentFNR)}, 95% CI ${pct(metrics.urgentFNRCI?.low)}–${pct(metrics.urgentFNRCI?.high)}) → ${verdict.pass ? "PASS" : "FAIL"}`);
 }
 
@@ -163,6 +169,7 @@ const record = {
   setName: manifest.name,
   manifestSha256: createHash("sha256").update(manifestRaw).digest("hex"),
   promptVersion: PROMPT_VERSION,
+  contractVersion: CONTRACT_VERSION,
   runAt,
   threshold: manifest.threshold,
   perModel, // labels, predictions, usage — never image data

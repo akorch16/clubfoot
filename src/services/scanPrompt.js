@@ -2,7 +2,7 @@
 // same prompt, payload and parser are used by the app (vision.js) and by the
 // offline eval runner (scripts/eval/run.mjs). Any change here changes
 // PROMPT_VERSION, which tags both logged scans and eval results.
-import { conditions } from "../data/conditions.js";
+import { conditions, conditionMap } from "../data/conditions.js";
 
 const VALID_IDS = conditions.map((c) => c.id).join(", ");
 
@@ -157,4 +157,73 @@ export function buildPayload(mediaType, data, symptoms, model, maxTokens = 1024)
 export function responseText(json, fallback = "") {
   const text = (json?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
   return text || fallback;
+}
+
+// --- Output contract ---------------------------------------------------------
+// Deterministic checks on what the model returned, so the safety rules that
+// CAN be code are code. Principle: repairs only ever move toward caution —
+// they raise an alarm or swap a false "normal" for a retake; they never lower
+// an alarm. Anything else is reported but left alone (we don't invent
+// clinical text or second-guess a diagnosis).
+//
+// Calibrated on 328 real model outputs (2026-12-05): of the candidate rules,
+// only urgency_below_default ever fired (8 times, all cast_shape_incorrect
+// rated "monitor"); the rest are guards for future models and prompts.
+export const CONTRACT_VERSION = 1;
+
+const URGENCY_ORDER = ["meta", "normal", "monitor", "urgent"]; // low -> high
+const urgencyRank = (u) => URGENCY_ORDER.indexOf(u);
+const CONFIDENCES = ["high", "medium", "low"];
+const QUALITIES = ["sufficient", "insufficient"];
+
+/**
+ * Returns { diagnosis, violations }. `violations` is a list of
+ * { rule, repaired, detail }. The returned diagnosis carries
+ * `contractViolations` only when something was found.
+ */
+export function enforceContract(input) {
+  if (!input || typeof input !== "object") return { diagnosis: FALLBACK, violations: [] };
+  const d = { ...input };
+  const violations = [];
+  const flag = (rule, repaired, detail) => violations.push({ rule, repaired, detail });
+
+  const cond = conditionMap[d.primaryCondition];
+  if (!cond) flag("unknown_condition", false, String(d.primaryCondition)); // the UI already falls back to the retake view
+  const def = cond?.urgency ?? "meta";
+
+  if (!CONFIDENCES.includes(d.confidence)) { flag("invalid_confidence", true, String(d.confidence)); d.confidence = "low"; }
+  if (!QUALITIES.includes(d.imageQuality)) {
+    flag("invalid_image_quality", true, String(d.imageQuality));
+    d.imageQuality = d.primaryCondition === "image_unclear" ? "insufficient" : "sufficient";
+  }
+  if (!URGENCY_ORDER.includes(d.urgency)) {
+    // Can't trust it: fall back to the condition's own urgency, never below "monitor" for a real condition.
+    flag("invalid_urgency", true, String(d.urgency));
+    d.urgency = def === "meta" ? "meta" : urgencyRank(def) >= urgencyRank("monitor") ? def : "monitor";
+  }
+
+  // Round up: an urgent- or monitor-by-default condition is never rated below its default.
+  if ((def === "urgent" || def === "monitor") && urgencyRank(d.urgency) < urgencyRank(def)) {
+    flag("urgency_below_default", true, `${d.primaryCondition}: ${d.urgency} -> ${def}`);
+    d.urgency = def;
+  }
+
+  // Retake: never reassure ("normal") on a photo the model itself called unusable.
+  if (d.urgency === "normal" && (d.imageQuality === "insufficient" || d.primaryCondition === "image_unclear")) {
+    flag("reassurance_on_unusable_photo", true, `${d.primaryCondition}/${d.imageQuality}`);
+    d.primaryCondition = "image_unclear";
+    d.imageQuality = "insufficient";
+    d.urgency = "meta";
+    d.confidence = "low";
+    d.differential = [];
+    d.careTeamMessage = null;
+  }
+
+  // Report-only.
+  if (d.primaryCondition === "image_unclear" && d.urgency !== "meta" && d.urgency !== "normal") flag("retake_not_meta", false, d.urgency);
+  if (d.imageQuality === "insufficient" && d.primaryCondition !== "image_unclear") flag("insufficient_not_retake", false, d.primaryCondition);
+  if (d.urgency === "urgent" && !d.careTeamMessage) flag("urgent_without_care_message", false, d.primaryCondition);
+
+  if (violations.length) d.contractViolations = violations;
+  return { diagnosis: violations.length ? d : input, violations };
 }
