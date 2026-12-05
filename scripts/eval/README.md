@@ -93,6 +93,12 @@ The summary reports per model:
 Exit code is 0 if every model passes the threshold, 1 if any fails — so a
 private repo's CI can gate prompt/model changes on it.
 
+## The output contract
+
+`enforceContract()` in `src/services/scanPrompt.js` runs on every Scan result, in the app and in this runner. It only moves toward caution: it raises an urgent- or monitor-by-default condition that was rated below its default, and turns a "normal" on a photo the model called unusable into a retake. It never lowers an alarm, and it reports (without changing) unknown condition ids, an urgent result with no care-team message, and similar.
+
+The runner's scores use the repaired output. Items that were changed keep the model's original answer in `predictedRaw` plus a `contractViolations` list, and the console and `.md` show counts per rule. A non-zero count means the model or prompt is breaking a rule the code is now covering for.
+
 ## When to rerun
 
 Any change to `src/services/scanPrompt.js` (prompt, condition list) or the

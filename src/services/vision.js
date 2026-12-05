@@ -1,4 +1,4 @@
-import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload, responseText } from "./scanPrompt.js";
+import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload, responseText, enforceContract } from "./scanPrompt.js";
 
 export { MODEL, PROMPT_VERSION };
 
@@ -79,7 +79,7 @@ async function callModel(base64DataUrl, symptoms, model) {
 
 export async function analyzeImage(base64DataUrl, symptoms = "", { model } = {}) {
   const { text } = await callModel(base64DataUrl, symptoms, model);
-  return parseResponse(text);
+  return enforceContract(parseResponse(text)).diagnosis;
 }
 
 // Eval variant: also returns token usage, latency, and the model used, so the
@@ -87,5 +87,5 @@ export async function analyzeImage(base64DataUrl, symptoms = "", { model } = {})
 export async function analyzeImageDetailed(base64DataUrl, symptoms = "", { model } = {}) {
   const start = Date.now();
   const { text, usage } = await callModel(base64DataUrl, symptoms, model);
-  return { diagnosis: parseResponse(text), usage, latencyMs: Date.now() - start, model: model || MODEL };
+  return { diagnosis: enforceContract(parseResponse(text)).diagnosis, usage, latencyMs: Date.now() - start, model: model || MODEL };
 }
