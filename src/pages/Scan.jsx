@@ -134,7 +134,7 @@ export default function Scan() {
             <div className="flex flex-col items-center gap-2">
               <div className="w-8 h-8 border-4 border-slate-200 border-t-violet-500 rounded-full animate-spin" />
               <p className="text-sm font-medium text-slate-600">Analyzing your photo…</p>
-              <p className="text-xs text-slate-400">This usually takes 2-5 seconds</p>
+              <p className="text-xs text-slate-400">This usually takes 8-10 seconds</p>
             </div>
           </div>
         )}
