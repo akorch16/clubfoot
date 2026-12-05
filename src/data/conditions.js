@@ -121,7 +121,7 @@ export const conditions = [
     label: "Image too unclear to assess",
     urgency: "meta",
     color: "slate",
-    actionText: "Try again with better lighting, closer range, or a steadier hand. The image needs to clearly show the foot, cast, or brace.",
+    actionText: "Try again with better lighting, closer range, or a steadier hand. The image needs to clearly show the foot, cast, or brace. For a cast, take the sock or cover off so the toes are uncovered and the end of the cast is in the photo; the toes are how circulation is checked.",
     description: "The image is too blurry, dark, or obscured to make a reliable assessment.",
   },
   {
