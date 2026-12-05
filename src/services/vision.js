@@ -1,4 +1,4 @@
-import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload, responseText, enforceContract } from "./scanPrompt.js";
+import { MODEL, PROMPT_VERSION, extractMediaType, stripPrefix, parseResponse, buildPayload, responseText, enforceContract, withModelFallback } from "./scanPrompt.js";
 
 export { MODEL, PROMPT_VERSION };
 
@@ -40,12 +40,7 @@ export function clearApiKey() {
 }
 
 // Core request: returns the raw response text and token usage for one model.
-async function callModel(base64DataUrl, symptoms, model) {
-  const resized = await resizeIfNeeded(base64DataUrl);
-  const mediaType = extractMediaType(resized);
-  const data = stripPrefix(resized);
-  const payload = buildPayload(mediaType, data, symptoms, model);
-
+async function sendRequest(payload) {
   let response;
   if (WORKER_URL) {
     response = await fetch(WORKER_URL, {
@@ -74,12 +69,29 @@ async function callModel(base64DataUrl, symptoms, model) {
   }
 
   const json = await response.json();
-  return { text: responseText(json), usage: json.usage ?? null };
+  return { text: responseText(json), usage: json.usage ?? null, stopReason: json.stop_reason ?? null };
+}
+
+// Core request: returns the raw response text, token usage and the model that
+// actually answered. With no explicit `model` (the app), it uses the production
+// model and falls back to FALLBACK_MODEL on errors or truncated answers. With an
+// explicit model (the /eval page) there is no fallback: we want to measure that model.
+async function callModel(base64DataUrl, symptoms, model) {
+  const resized = await resizeIfNeeded(base64DataUrl);
+  const mediaType = extractMediaType(resized);
+  const data = stripPrefix(resized);
+  const attempt = (m) => sendRequest(buildPayload(mediaType, data, symptoms, m));
+
+  if (model) return { ...(await attempt(model)), model, fellBack: false };
+  const result = await withModelFallback(attempt);
+  if (result.fellBack) console.warn(`Scan fell back to ${result.model}`);
+  return result;
 }
 
 export async function analyzeImage(base64DataUrl, symptoms = "", { model } = {}) {
-  const { text } = await callModel(base64DataUrl, symptoms, model);
-  return enforceContract(parseResponse(text)).diagnosis;
+  const { text, model: modelUsed } = await callModel(base64DataUrl, symptoms, model);
+  // modelUsed lets the scan log record the model that really answered (it may be the fallback).
+  return { ...enforceContract(parseResponse(text)).diagnosis, modelUsed };
 }
 
 // Eval variant: also returns token usage, latency, and the model used, so the

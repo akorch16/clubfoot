@@ -19,12 +19,13 @@ const DEFAULT_ORIGINS = ["https://clubfoot-club.com", "https://www.clubfoot-club
 
 // Keep in sync with EVAL_MODELS in src/services/evalMetrics.js and MODEL in
 // src/services/vision.js.
-const ALLOWED_MODELS = new Set(["claude-haiku-4-5", "claude-sonnet-4-6", "claude-opus-4-8"]);
+const ALLOWED_MODELS = new Set(["claude-haiku-4-5", "claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-5-5"]);
 const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 export const LIMITS = {
   maxBodyBytes: 6_000_000, // ~5MB base64 image + prompt + JSON overhead
   maxTokens: 1024,
+  maxTokensThinking: 4096, // Claude 5 models: their thinking counts toward max_tokens
   maxSystemChars: 32_000, // the Scan prompt is ~15k chars
   maxTextChars: 8_000, // PDF-import prompt / symptoms text block
   maxImageChars: 5_500_000, // base64 chars (Anthropic caps images at 5MB)
@@ -58,6 +59,11 @@ function reply(status, message, cors, extra = {}) {
   });
 }
 
+// Keep in sync with maxTokensFor() in src/services/scanPrompt.js (a test checks it).
+export function maxTokensCap(model) {
+  return /^claude-(haiku|sonnet|opus)-5-|^claude-fable-5/.test(model) ? LIMITS.maxTokensThinking : LIMITS.maxTokens;
+}
+
 // --- Body validation -------------------------------------------------------
 
 // Returns { ok: true, body } with a rebuilt, minimal upstream body, or
@@ -69,8 +75,9 @@ export function validateBody(input) {
   const { model, max_tokens, system, messages } = input;
 
   if (!ALLOWED_MODELS.has(model)) return { ok: false, error: "Model not allowed" };
-  if (!Number.isInteger(max_tokens) || max_tokens < 1 || max_tokens > LIMITS.maxTokens) {
-    return { ok: false, error: `max_tokens must be 1-${LIMITS.maxTokens}` };
+  const cap = maxTokensCap(model);
+  if (!Number.isInteger(max_tokens) || max_tokens < 1 || max_tokens > cap) {
+    return { ok: false, error: `max_tokens must be 1-${cap}` };
   }
   if (system !== undefined && (typeof system !== "string" || system.length > LIMITS.maxSystemChars)) {
     return { ok: false, error: "Invalid system prompt" };

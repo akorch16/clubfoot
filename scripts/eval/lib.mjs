@@ -199,10 +199,4 @@ export function isCommittableInRepo(dir, repoRoot, isIgnored) {
   return !isIgnored(dir);
 }
 
-// Claude 5 models think before answering, and that thinking counts toward
-// max_tokens. At production's 1024 the JSON answer was cut off mid-way
-// (stop_reason "max_tokens") in up to 4/7 replies. Give them room; Claude 4.x
-// models keep production's 1024 so their results reflect what Scan does.
-export function maxTokensFor(model) {
-  return /^claude-(haiku|sonnet|opus)-5-|^claude-fable-5/.test(model) ? 4096 : 1024;
-}
+export { maxTokensFor } from "../../src/services/scanPrompt.js";
