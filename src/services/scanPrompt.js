@@ -9,7 +9,10 @@ const VALID_IDS = conditions.map((c) => c.id).join(", ");
 // Model + prompt version stamps for observability. Every scan is logged with
 // these so an output can be traced to exactly what produced it, and outputs
 // can be bucketed before/after a prompt change.
-export const MODEL = "claude-sonnet-4-6";
+export const MODEL = "claude-opus-5-5";
+// Used when the primary model errors, is overloaded, or its answer is cut off.
+// Must stay on the Worker's allowlist (worker/index.js) with the 1024-token cap.
+export const FALLBACK_MODEL = "claude-sonnet-4-6";
 
 export const SYSTEM_PROMPT = `You are a specialized visual assessment assistant for clubfoot families using the Ponseti treatment method.
 Your role is to help parents recognize potential issues with their child's cast, foot abduction brace (Mitchell AFO or similar), or foot position.
@@ -129,8 +132,15 @@ export function parseResponse(text) {
   }
 }
 
-// maxTokens defaults to production's 1024 (the Worker caps it there).
-export function buildPayload(mediaType, data, symptoms, model, maxTokens = 1024) {
+// Claude 5 models think before answering, and that thinking counts toward
+// max_tokens. At 1024 the JSON answer was cut off mid-way (stop_reason
+// "max_tokens"), which would show a parent a false "retake your photo". Keep
+// in sync with the Worker's per-model cap (worker/index.js; a test checks it).
+export function maxTokensFor(model) {
+  return /^claude-(haiku|sonnet|opus)-5-|^claude-fable-5/.test(model) ? 4096 : 1024;
+}
+
+export function buildPayload(mediaType, data, symptoms, model, maxTokens = maxTokensFor(model || MODEL)) {
   return {
     model: model || MODEL,
     max_tokens: maxTokens,
@@ -226,4 +236,23 @@ export function enforceContract(input) {
 
   if (violations.length) d.contractViolations = violations;
   return { diagnosis: violations.length ? d : input, violations };
+}
+
+/**
+ * Run `attempt(model)` on the primary model, falling back to FALLBACK_MODEL if
+ * it throws or returns a truncated answer (stop_reason "max_tokens").
+ * `attempt` resolves to { text, usage, stopReason }. A missing API key is not
+ * retried. If the fallback also fails, its error propagates.
+ */
+export async function withModelFallback(attempt, { primary = MODEL, fallback = FALLBACK_MODEL } = {}) {
+  if (primary !== fallback) {
+    try {
+      const r = await attempt(primary);
+      if (r.stopReason !== "max_tokens") return { ...r, model: primary, fellBack: false };
+    } catch (e) {
+      if (e?.message === "NO_API_KEY") throw e;
+    }
+  }
+  const r = await attempt(fallback);
+  return { ...r, model: fallback, fellBack: primary !== fallback };
 }

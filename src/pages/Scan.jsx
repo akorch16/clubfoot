@@ -34,7 +34,7 @@ export default function Scan() {
       setPhase("result");
       // Observability: capture every scan with its output + version stamps.
       // Fire-and-forget: logging must never block or break the scan.
-      logScan({ imageDataUrl: dataUrl, symptoms, diagnosis: result, promptVersion: PROMPT_VERSION, model: MODEL })
+      logScan({ imageDataUrl: dataUrl, symptoms, diagnosis: result, promptVersion: PROMPT_VERSION, model: result.modelUsed ?? MODEL })
         .catch((e) => console.warn("scan log failed:", e));
     } catch (err) {
       console.error("Vision API error:", err);
