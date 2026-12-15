@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test worker/index.test.mjs scripts/eval/eval.test.mjs src/data/content.test.mjs scripts/agent-eval/gold.test.mjs src/services/contract.test.mjs src/services/model.test.mjs",
+    "test": "node --test worker/index.test.mjs scripts/eval/eval.test.mjs src/data/content.test.mjs scripts/agent-eval/gold.test.mjs src/services/contract.test.mjs src/services/model.test.mjs scripts/eval/skin.test.mjs",
     "eval": "node scripts/eval/run.mjs",
-    "eval:import": "node scripts/eval/import-train.mjs"
+    "eval:import": "node scripts/eval/import-train.mjs",
+    "eval:add": "node scripts/eval/add-from-csv.mjs"
   },
   "dependencies": {
     "react": "^18.2.0",

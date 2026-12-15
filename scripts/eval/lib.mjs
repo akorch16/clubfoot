@@ -2,8 +2,10 @@
 // writes) so they can be unit tested. See scripts/eval/README.md.
 import path from "node:path";
 import { conditionMap } from "../../src/data/conditions.js";
+import { validateObservations } from "../../src/data/skinObservations.js";
 
 export const SPLITS = ["eval", "fewshot"];
+export const URGENCIES = ["urgent", "monitor", "normal", "meta"];
 export const SOURCES = ["own", "parent_consented", "permission_granted"];
 export const MEDIA_TYPES = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" };
 
@@ -72,6 +74,13 @@ export function validateManifest(m) {
       errors.push(`${at}.consent: required — who agreed, when, under which form/permission`);
     }
     if (typeof img.labeler !== "string" || !img.labeler.trim()) errors.push(`${at}.labeler: required`);
+
+    // Optional per-photo ground truth. `urgency` overrides the condition's default
+    // (a flat mark and an open blister are the same condition but not the same urgency).
+    if (img.urgency !== undefined && !URGENCIES.includes(img.urgency)) errors.push(`${at}.urgency: must be one of ${URGENCIES.join(", ")}`);
+    if (img.observations !== undefined) errors.push(...validateObservations(img.observations, `${at}.observations`));
+    if (img.holdout !== undefined && typeof img.holdout !== "boolean") errors.push(`${at}.holdout: must be true or false`);
+    if (img.holdout === true && img.split !== "eval") errors.push(`${at}.holdout: only "eval" images can be held out`);
   });
   return { errors };
 }
@@ -106,11 +115,11 @@ export function checkThreshold(metrics, threshold) {
 
 export const pct = (x) => (x == null ? "—" : `${(x * 100).toFixed(1)}%`);
 
-export function formatSummary({ setName, promptVersion, runAt, threshold, perModel }) {
+export function formatSummary({ setName, promptVersion, runAt, threshold, perModel, subset }) {
   const lines = [
     `# Scan eval — ${setName}`,
     "",
-    `Run: ${runAt} · Prompt ${promptVersion} · Threshold: missed-urgent upper 95% bound ≤ ${pct(threshold.urgentFNRUpper95Max)} (set ${threshold.decidedOn})`,
+    `Run: ${runAt} · Prompt ${promptVersion}${subset ? ` · Subset: ${subset}` : ""} · Threshold: missed-urgent upper 95% bound ≤ ${pct(threshold.urgentFNRUpper95Max)} (set ${threshold.decidedOn})`,
     "",
     "| Model | Missed urgent | 95% CI | False alarms (normal→urgent) | Condition acc. | Errors | $/scan | Result |",
     "|---|---|---|---|---|---|---|---|",
@@ -124,8 +133,17 @@ export function formatSummary({ setName, promptVersion, runAt, threshold, perMod
         `${m.avgCost == null ? "—" : `$${m.avgCost.toFixed(4)}`} | ${verdict.pass ? "PASS" : "FAIL"} — ${verdict.reason} |`
     );
   }
-  for (const [model, { metrics: m, contract }] of Object.entries(perModel)) {
+  for (const [model, { metrics: m, contract, observation: o }] of Object.entries(perModel)) {
     lines.push("", `## ${model}`);
+    if (o?.n) {
+      const f = (x) => `${x.k}/${x.n}`;
+      const i = o.infection;
+      lines.push(
+        "",
+        `Skin observations (${o.n} labeled photos): returned ${f(o.skinReturned)} · location set ${f(o.locationSetMatch)} · sign-type set ${f(o.signTypeSetMatch)} · exact ${f(o.exactMatch)} · finding recall ${f(o.findingRecall)}, precision ${f(o.findingPrecision)}.`,
+        `Infection signs: missed ${i.missed}/${i.expectedYes}${i.missCI ? ` (95% CI ${pct(i.missCI.low)}–${pct(i.missCI.high)})` : ""}, called "unclear" ${i.unclearInstead}, false "yes" ${i.falseYes}/${i.expectedNo}.`
+      );
+    }
     if (contract?.total) lines.push("", `Output contract: ${contract.total} flagged or repaired (${Object.entries(contract.byRule).map(([k, v]) => `${k} ${v}`).join(", ")}). Scores use the repaired output; raw predictions are in the .json.`);
     lines.push("", "Accuracy by true condition:", "");
     for (const [cond, c] of Object.entries(m.perCondition).sort()) {
