@@ -1,4 +1,5 @@
 import { conditionMap } from "../data/conditions.js";
+import { readSkin } from "../data/skinObservations.js";
 
 // Urgency tiers, ordered most→least severe. "meta" covers image_unclear /
 // no_relevant_anatomy / other_unlabeled — not a clinical severity.
@@ -7,6 +8,14 @@ export const URGENCY_TIERS = ["urgent", "monitor", "normal", "meta"];
 // Ground-truth urgency for a labeled condition id.
 export function trueUrgency(conditionId) {
   return conditionMap[conditionId]?.urgency ?? "meta";
+}
+
+// Ground-truth urgency for one eval row. A row can carry its own expectedUrgency
+// (set per photo in the manifest) because some conditions span several urgency
+// levels: a flat pressure mark and an open blister are both brace_blister_or_redness
+// but are not the same urgency. Falls back to the condition's default.
+export function expectedUrgencyOf(r) {
+  return r.expectedUrgency ?? trueUrgency(r.correction);
 }
 
 const CONF_BUCKETS = ["high", "medium", "low"];
@@ -59,7 +68,7 @@ export function computeMetrics(results, pricing = null) {
   const conditionAccuracy = scored.length ? correctCondition / scored.length : null;
 
   // --- HEADLINE: urgent false-negative rate ---
-  const trueUrgent = scored.filter((r) => trueUrgency(r.correction) === "urgent");
+  const trueUrgent = scored.filter((r) => expectedUrgencyOf(r) === "urgent");
   const urgentMissed = trueUrgent.filter((r) => r.predicted.urgency !== "urgent");
   const urgentFNR = trueUrgent.length ? urgentMissed.length / trueUrgent.length : null;
 
@@ -69,7 +78,7 @@ export function computeMetrics(results, pricing = null) {
     urgencyConfusion[t] = Object.fromEntries(URGENCY_TIERS.map((p) => [p, 0]));
   }
   for (const r of scored) {
-    const tt = trueUrgency(r.correction);
+    const tt = expectedUrgencyOf(r);
     const pt = URGENCY_TIERS.includes(r.predicted.urgency) ? r.predicted.urgency : "meta";
     urgencyConfusion[tt][pt] += 1;
   }
@@ -99,13 +108,13 @@ export function computeMetrics(results, pricing = null) {
   // Surfaces the imbalance a random sample would hide — urgent cases are rare
   // and are exactly the ones we most need represented.
   const tierCounts = Object.fromEntries(URGENCY_TIERS.map((t) => [t, 0]));
-  for (const r of results) tierCounts[trueUrgency(r.correction)] += 1;
+  for (const r of results) tierCounts[expectedUrgencyOf(r)] += 1;
 
   // --- False alarms: truly "normal" photos flagged urgent ---
   // The cost side of rounding urgency up. Over-flagging "normal" to "monitor"
   // is the intended tradeoff; flagging it "urgent" sends a family to the
   // clinic for nothing, so that's what we count.
-  const trueNormal = scored.filter((r) => trueUrgency(r.correction) === "normal");
+  const trueNormal = scored.filter((r) => expectedUrgencyOf(r) === "normal");
   const falseAlarmCount = trueNormal.filter((r) => r.predicted.urgency === "urgent").length;
   const falseAlarmRate = trueNormal.length ? falseAlarmCount / trueNormal.length : null;
 
@@ -157,4 +166,79 @@ export function wilsonInterval(k, n, z = 1.96) {
   const center = (p + z2 / (2 * n)) / denom;
   const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
   return { low: Math.max(0, center - half), high: Math.min(1, center + half) };
+}
+
+/**
+ * Score the structured skin observations a model returned against labeled ones.
+ * rows: [{ expectedObservations: {findings, infectionSigns}, predictedSkin: <model's `skin`>, error }]
+ * Only rows with expectedObservations are scored. Costly error here is a missed
+ * infection sign, so it gets a Wilson interval like the missed-urgent rate.
+ */
+export function computeObservationMetrics(rows) {
+  const scored = rows.filter((r) => r.expectedObservations && !r.error);
+  const ratio = (k, n) => ({ k, n, rate: n ? k / n : null });
+  const key = (f) => `${f.location}|${f.signType}`;
+  const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+
+  let skinReturned = 0, invalidValues = 0;
+  let exact = 0, locSet = 0, signSet = 0, matchedPairs = 0, expectedPairs = 0, predictedPairs = 0;
+  const signConfusion = {}; // single-finding photos: expected signType -> predicted signType | "none"
+  const inf = { expectedYes: 0, caught: 0, unclearInstead: 0, missed: 0, expectedNo: 0, falseYes: 0, confusion: {} };
+
+  for (const r of scored) {
+    const exp = r.expectedObservations;
+    const pred = readSkin(r.predictedSkin);
+    if (pred.present) skinReturned++;
+    invalidValues += pred.invalid;
+
+    const expKeys = exp.findings.map(key);
+    const predKeys = pred.findings.map(key);
+    expectedPairs += expKeys.length;
+    predictedPairs += predKeys.length;
+    const pool = [...predKeys];
+    for (const k of expKeys) {
+      const i = pool.indexOf(k);
+      if (i >= 0) { matchedPairs++; pool.splice(i, 1); }
+    }
+    if (expKeys.length === predKeys.length && [...expKeys].sort().join(",") === [...predKeys].sort().join(",")) exact++;
+    if (sameSet(new Set(exp.findings.map((f) => f.location)), new Set(pred.findings.map((f) => f.location)))) locSet++;
+    if (sameSet(new Set(exp.findings.map((f) => f.signType)), new Set(pred.findings.map((f) => f.signType)))) signSet++;
+
+    if (exp.findings.length === 1) {
+      const e = exp.findings[0].signType;
+      const p = pred.findings[0]?.signType ?? "none";
+      (signConfusion[e] ??= {})[p] = (signConfusion[e][p] ?? 0) + 1;
+    }
+
+    const pi = pred.infectionSigns ?? "missing";
+    (inf.confusion[exp.infectionSigns] ??= {})[pi] = (inf.confusion[exp.infectionSigns][pi] ?? 0) + 1;
+    if (exp.infectionSigns === "yes") {
+      inf.expectedYes++;
+      if (pi === "yes") inf.caught++;
+      else if (pi === "unclear") inf.unclearInstead++;
+      else inf.missed++; // "no" or not returned
+    } else if (exp.infectionSigns === "no") {
+      inf.expectedNo++;
+      if (pi === "yes") inf.falseYes++;
+    }
+  }
+
+  return {
+    n: scored.length,
+    skinReturned: ratio(skinReturned, scored.length),
+    invalidValues,
+    exactMatch: ratio(exact, scored.length),
+    locationSetMatch: ratio(locSet, scored.length),
+    signTypeSetMatch: ratio(signSet, scored.length),
+    findingRecall: ratio(matchedPairs, expectedPairs),
+    findingPrecision: ratio(matchedPairs, predictedPairs),
+    signTypeConfusion: signConfusion,
+    infection: {
+      ...inf,
+      missRate: inf.expectedYes ? inf.missed / inf.expectedYes : null,
+      missCI: wilsonInterval(inf.missed, inf.expectedYes),
+      falseYesRate: inf.expectedNo ? inf.falseYes / inf.expectedNo : null,
+      falseYesCI: wilsonInterval(inf.falseYes, inf.expectedNo),
+    },
+  };
 }

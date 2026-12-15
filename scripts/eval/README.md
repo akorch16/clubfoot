@@ -99,6 +99,37 @@ private repo's CI can gate prompt/model changes on it.
 
 The runner's scores use the repaired output. Items that were changed keep the model's original answer in `predictedRaw` plus a `contractViolations` list, and the console and `.md` show counts per rule. A non-zero count means the model or prompt is breaking a rule the code is now covering for.
 
+## Skin observations, per-photo urgency, and a holdout set
+
+For brace-skin photos you can label more than a condition. These manifest fields are all optional:
+
+| field | meaning |
+|---|---|
+| `urgency` | The correct urgency for this photo (`urgent`, `monitor`, `normal`, `meta`). Overrides the condition's default, because a flat mark and an open blister are both `brace_blister_or_redness` but are not the same urgency. |
+| `observations` | `{ "findings": [{ "location", "signType" }], "infectionSigns" }`, with the values in `src/data/skinObservations.js` (the spec the orthotist reviews). `findings` can be empty. |
+| `holdout` | `true` keeps the photo out of normal runs. |
+
+**Holdout.** A default run (`--subset dev`) skips holdout photos, so you can't tune a prompt against them. When you're done tuning, look once:
+
+```
+npm run eval -- --set ~/clubfoot-evals/golden-v1 --models opus5 --subset holdout
+```
+
+Each holdout run is appended to `holdout-runs.log` in the set folder, so it's visible how many times you've looked. Don't change the prompt based on what you see.
+
+**Observation scores** appear in the console and the `.md` when photos have labels and the model returns a `skin` object: how often the location set and sign-type set match, finding recall and precision, and **missed infection signs** with a 95% interval. A model that doesn't return `skin` yet (today's prompt) is counted as not returning it.
+
+### Adding photos from a labeling sheet
+
+Fill in the CSV (columns: `photo_file, location_1, signType_1, location_2, signType_2, infectionSigns, correct_condition, correct_urgency, holdout, consent, labeled_by, notes`) and run:
+
+```
+npm run eval:add -- --csv ~/labels.csv --photos ~/orthotist-photos --set ~/clubfoot-evals/golden-v1 \
+  --append --source permission_granted --dry-run        # check first, writes nothing
+```
+
+Remove `--dry-run` to write. It copies and renames the photos (`g0008.jpg`, …), continues the id numbering, skips photos already in the set (by content), converts HEIC with macOS `sips`, validates the merged manifest before touching anything, and saves `manifest.backup-<time>.json` first. A new set needs `--threshold` and `--name` instead of `--append`. Label photos **before** the model sees them, and mark a few `holdout`.
+
 ## When to rerun
 
 Any change to `src/services/scanPrompt.js` (prompt, condition list) or the
